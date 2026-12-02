@@ -1,122 +1,111 @@
 # TEIA COSMOS — Documento Técnico
 
-**Sistema de Honeypot e Contenção de Ameaças IoT/DNS/MQTT**
-**Versão:** 1.0
-**Data:** 02/12/2026
-**Autor:** Conrado Jornalista
+## Sumário Executivo
 
----
+A Teia Cosmos é uma arquitetura defensiva de contenção e neutralização de ameaças cibernéticas, projetada para atrair, isolar, observar e destruir tráfego malicioso em tempo real. O sistema opera em quatro camadas sequenciais e foi especificado a partir da análise de telemetria pública (FortiGuard Labs, Zscaler ThreatLabz) e dos padrões de ataque IoT, DNS e MQTT dominantes em 2026.
 
-## 1. Sumário Executivo
+## 1. Objetivos
 
-A Teia Cosmos é uma arquitetura defensiva em camadas projetada para atrair, isolar, observar e neutralizar tráfego malicioso, com foco em ameaças IoT, DNS malicioso (DGA, tunneling) e exploits MQTT. O sistema opera em modo de contenção máxima, sem permitir que nenhum pacote malicioso atinja sistemas reais.
+1. **Atração**: Desviar scans e exploits de IoT, DNS e MQTT para honeypots controlados.
+2. **Isolamento**: Conter todo tráfego malicioso em VLAN sem rota de saída.
+3. **Observação**: Capturar payloads, TTPs (MITRE ATT&CK) e comportamento completo.
+4. **Destruição**: Bloquear permanentemente origens, forçar RST/DROP e alimentar blocklists.
 
-## 2. Objetivos
+## 2. Arquitetura em Quatro Camadas
 
-1. **Atração:** Desviar ataques para honeypots realistas
-2. **Isolamento:** Conter todo tráfego malicioso em VLAN sem rota de saída
-3. **Observação:** Capturar payloads, TTPs e comportamento completo
-4. **Destruição:** Bloquear permanentemente origens e ranges agressivos
-
-## 3. Arquitetura em Quatro Camadas
-
-### Camada 1 — Atração
-- Honeypots simulando: Realtek SDK (UDP 54321), Hikvision, TBK DVR, MQTT anônimo (1883/8883)
-- Respostas realistas para manter o atacante engajado
-- Redirecionamento de scans e exploits para o ambiente isolado
+### Camada 1 — Atração (Honeypots)
+- Serviços falsos: Realtek SDK UDP (porta 54321), Hikvision, TBK DVR, MQTT anônimo (1883/8883).
+- Respostas realistas para manter o atacante engajado.
+- Redirecionamento de tráfego de scan para o ambiente isolado.
 
 ### Camada 2 — Isolamento
-- VLAN dedicada sem rota de saída
-- Firewall com política default DROP
-- NAT invertido apenas para captura de tráfego
+- VLAN dedicada sem gateway de saída.
+- Firewall com política default DROP.
+- NAT invertido apenas para captura de pacotes.
 
 ### Camada 3 — Observação
-- Full packet capture (tcpdump/wireshark)
-- Extração automática de payload e comandos
-- Classificação de TTP mapeada para MITRE ATT&CK
-- Correlação com logs DNS (DGA, tunneling, beaconing)
+- Full packet capture (tcpdump/Wireshark).
+- Extração automática de payload e comandos.
+- Classificação de TTP com mapeamento MITRE ATT&CK.
+- Correlação com logs DNS (DGA, tunneling, beaconing).
 
 ### Camada 4 — Destruição
-- Bloqueio imediato do IP de origem
-- Expansão automática para range /24
-- Rate-limit extremo
-- Sessões forçadas a RST/DROP
-- Alimentação de blocklist interna
+- Bloqueio imediato do IP de origem.
+- Expansão automática para range /24.
+- Rate-limit extremo e sessões forçadas a RST.
+- Alimentação de blocklist interna e feeds de threat intelligence.
 
-## 4. Requisitos de Hardware e Software
+## 3. Requisitos
 
-### Hardware Mínimo
-- CPU: 4 núcleos
-- RAM: 8 GB
-- Disco: 100 GB SSD (para captura de pacotes)
-- Rede: 2 interfaces (1 WAN, 1 LAN isolada)
+### Hardware
+- Mínimo: 4 vCPU, 8 GB RAM, 100 GB SSD (ambiente de laboratório).
+- Recomendado: 8 vCPU, 16 GB RAM, 500 GB NVMe (produção).
+- Rede: interface dedicada para honeypot + interface de gerenciamento isolada.
 
 ### Software
-- SO: Debian 12 / Ubuntu 22.04 LTS
-- Honeypots: Cowrie, Dionaea, Conpot
-- Broker MQTT decoy: Eclipse Mosquitto (configurado como alvo falso)
-- Captura: tcpdump, tshark
-- Firewall: nftables / iptables
-- SIEM leve: Wazuh ou ELK stack simplificado
-- DNS: análise com scripts Python (dpkt, scapy)
+- SO: Ubuntu Server 24.04 LTS ou Debian 12.
+- Honeypots: Conpot, Cowrie, Dionaea (IoT/SCADA), OpenCanary.
+- Broker MQTT falso: Mosquitto em modo honeypot.
+- Captura: tcpdump, tshark, Suricata (IDS).
+- Firewall: nftables ou iptables com regras de DROP e rate-limit.
+- Orquestração: Docker Compose para isolamento de containers.
 
-## 5. Fluxo Operacional
+## 4. Fluxo Operacional
 
-1. Atacante escaneia a internet e encontra serviço vulnerável falso
-2. Envia exploit (Realtek UDP, MQTT anônimo, CVE de câmera)
-3. Exploit "funciona" — atacante acredita ter comprometido o alvo
-4. Tráfego é redirecionado para VLAN isolada
-5. Sistema registra payload, origem, timing e técnica
-6. Conexão é cortada (DROP + RST)
-7. Origem entra em blacklist permanente + range em rate-limit
+1. Atacante escaneia a internet e encontra serviço vulnerável falso.
+2. Envia exploit (Realtek UDP, MQTT anônimo, CVE de câmera).
+3. O exploit "funciona" — o atacante acredita ter comprometido o alvo.
+4. Tráfego é redirecionado para a VLAN isolada (Camada 2).
+5. Sistema registra payload, origem, timing e técnica (Camada 3).
+6. Conexão é cortada definitivamente (DROP + RST).
+7. Origem entra em blacklist permanente + range /24 em rate-limit (Camada 4).
 
-## 6. Métricas de Monitoramento
+## 5. Métricas de Monitoramento
 
 | Métrica | Descrição |
-|---------|-----------|
+|---------|----------|
 | Sessões capturadas | Total de conexões maliciosas por dia |
-| IPs bloqueados | Quantidade de origens em blacklist |
-| Ranges rate-limited | /24 sob contenção |
-| Novos padrões DGA | Domínios first-seen de alta entropia |
-| Tunneling detectado | Subdomínios longos + TXT/NULL |
-| TTPs novos | Técnicas MITRE ATT&CK inéditas |
+| Taxa de destruição | % de sessões neutralizadas sem escape |
+| Novos TTPs | Padrões MITRE ATT&CK inéditos detectados |
+| Domínios first-seen | Domínios maliciosos recém-registrados |
+| Volume DGA | Taxa de NXDOMAIN com alta entropia |
+| Tunneling | Subdomínios longos + TXT/NULL excessivos |
 
-## 7. Segurança do Próprio Sistema
+## 6. Segurança do Próprio Sistema
 
-- Broker honeypot NUNCA conectado à rede de produção
-- Credenciais do honeypot distintas das reais
-- Atualização semanal do SO e honeypots
-- Segmentação física entre honeypot e sistemas críticos
-- Monitoramento de integridade dos próprios honeypots
+- Honeypots em containers isolados (sem acesso à rede host).
+- Credenciais do ambiente de gerenciamento rotacionadas.
+- Logs assinados e enviados para SIEM externo.
+- Atualização automática de assinaturas Suricata/Conpot.
+- Segmentação: honeypot, captura e gerenciamento em VLANs distintas.
 
-## 8. Considerações Legais (LGPD)
+## 7. Considerações Legais (LGPD)
 
-- Honeypots devem ser declarados em política de segurança
-- Coleta de dados de atacantes deve seguir LGPD (dados pessoais de IPs)
-- Logs retidos por período definido (sugestão: 90 dias)
-- Não é permitido retaliação ativa (hackback) — apenas contenção
+- Honeypots devem ser declarados em política de segurança da organização.
+- Coleta de dados de atacantes (IPs, payloads) deve respeitar LGPD — IPs são dados pessoais.
+- Retenção de logs limitada ao necessário para defesa e threat intelligence.
+- Não é permitido retaliação ativa (hack-back) — apenas contenção e reporte.
+- Em ambiente corporativo, obter aprovação jurídica antes do deploy.
 
-## 9. Roadmap de Implementação (8 Semanas)
+## 8. Roadmap de Implementação (8 Semanas)
 
-### Fase 1 (Semanas 1-2): Infraestrutura
-- Provisionar VM/servidor, configurar VLAN isolada
-- Instalar SO e ferramentas base
+### Fase 1 (Semanas 1-2): Fundação
+- Provisionar infraestrutura, VLANs e firewall base.
+- Deploy do primeiro honeypot (Conpot) em container.
 
-### Fase 2 (Semanas 3-4): Honeypots
-- Deploy Cowrie (SSH), Conpot (ICS/IoT), Mosquitto decoy
-- Configurar redirecionamento de portas
+### Fase 2 (Semanas 3-4): Atração e Isolamento
+- Adicionar Cowrie, Dionaea e Mosquitto falso.
+- Configurar redirecionamento de tráfego e VLAN prisão.
 
 ### Fase 3 (Semanas 5-6): Observação
-- Full packet capture ativo
-- Scripts de detecção DGA e tunneling
-- Dashboard básico de métricas
+- Integrar Suricata + tcpdump + parser de TTP.
+- Correlacionar com logs DNS (DGA/tunneling).
 
 ### Fase 4 (Semanas 7-8): Destruição e Automação
-- Regras automáticas de bloqueio
-- Integração com blocklist
-- Testes de penetração controlados
-- Relatório diário automatizado
+- Automatizar bloqueio permanente e rate-limit.
+- Alimentar blocklist e gerar relatórios diários.
+- Testes de penetração controlados na teia.
 
 ---
 
-**Fim do documento.**
+**Versão:** 1.0 | **Data:** 02/12/2026 | **Autor:** Conrado (jornalista com dois ais) com assistência de Grok/Zagan
