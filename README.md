@@ -44,4 +44,8 @@ Landing de vendas: pasta `vendas/index.html`
 
 ---
 
+## Mapa do ecossistema
+
+Visão completa dos nove repositórios: [MAPA.md](MAPA.md) — hub central em [brasil-soberano](https://github.com/conrradojr123-lang/brasil-soberano/blob/main/MAPA.md).
+
 **Código que protege cadastro. Você foca no produto.**
